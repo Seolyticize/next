@@ -17,12 +17,14 @@ export {
   DEFAULT_COLLECT_URL,
   expressCollector,
   isPageRequest,
+  privacySignalsFrom,
   stripQuery,
 } from "@seolyticize/sdk";
 export type {
   Collector,
   CollectorOptions,
   LaterEvent,
+  RequestLike,
   PageView,
   TrackResult,
 } from "@seolyticize/sdk";
@@ -31,7 +33,9 @@ export function createCollector(options: CollectorOptions): Collector {
   return sdkCreateCollector({ client: CLIENT, ...options });
 }
 export {
+  seolyticizeMiddleware,
   seolyticizeVerificationRoute,
+  VERIFICATION_PATH,
   type VerificationFile,
 } from "./verificationRoute.js";
 

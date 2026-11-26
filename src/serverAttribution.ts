@@ -11,6 +11,7 @@ import {
   reportSignup as sdkReportSignup,
   type Collector,
   type CollectorOptions,
+  type RequestLike,
   type StripeEventLike,
   type TrackResult,
 } from "@seolyticize/sdk";
@@ -42,7 +43,8 @@ function collectorFrom(
 }
 
 /**
- * Reports a sign-up for the visitor behind this request (its address, user
+ * Reports a sign-up for the visitor behind this request (a web Request, or
+ * { url, headers, ip } from Fastify, Express or any Node server: its address, user
  * agent and page, or the page's seolyticize("visit") token in an
  * X-Seolyticize-Visit header) and resolves with the visit token, to keep with
  * the account if later events should be credited to it. userId is sent only
@@ -52,7 +54,7 @@ function collectorFrom(
  *   await reportSignup(request, { userId: claims.sub });
  */
 export async function reportSignup(
-  request: Request,
+  request: RequestLike,
   options: ReportOptions & {
     userId?: string | undefined;
     props?: Record<string, string | number | boolean> | undefined;
@@ -70,7 +72,7 @@ export async function reportSignup(
  * spread into stripe.checkout.sessions.create({ metadata }); {} when none.
  */
 export async function seolyticizeCheckoutMetadata(
-  request: Request,
+  request: RequestLike,
   options: ReportOptions = {},
 ): Promise<Record<string, string>> {
   const found = collectorFrom(options);

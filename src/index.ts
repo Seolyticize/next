@@ -47,6 +47,8 @@ export type AnalyticsProps = {
    *   (window.CookieMunch.consent.statistics); "cookiemunch:<category>" another.
    * - "required": sends nothing until window.seolyticize("consent", true), for
    *   any banner: call it from the banner's own callback.
+   * - "cookieless-until-consent": until window.seolyticize("consent", true),
+   *   only an aggregate pageview (origin and path, no visitor, no events).
    * - true / false: the page already knows; false renders nothing.
    * - left out or "none": always sends.
    */
@@ -57,6 +59,7 @@ export type AnalyticsProps = {
     | "cookiemunch"
     | `cookiemunch:${string}`
     | "required"
+    | "cookieless-until-consent"
     | "none";
   /** Says on the browser console why the tag is not sending, and which consent signal it waits for. */
   debug?: boolean;
@@ -68,6 +71,8 @@ export type AnalyticsProps = {
 
 /** Only a cache key: /a.js refreshes itself in minutes, so this never needs raising. */
 const TAG_VERSION = "2";
+
+let warnedNoKey = false;
 
 /**
  * The analytics tag. Put it once in the root layout (App Router:
@@ -86,10 +91,18 @@ export function Analytics({
   nonce,
 }: AnalyticsProps): ReactElement | null {
   // No key (an env var the build did not see) loads nothing, rather than a tag that sends nothing.
+  if (!siteKey && consent !== false && !warnedNoKey) {
+    // Said once, in the dev console and the build log: a prerendered page reads env at build time.
+    warnedNoKey = true;
+    console.warn(
+      "[seolyticize] <Analytics> was given an empty siteKey, so no tag is rendered and nothing is counted. Set the key where the build (for prerendered pages) and the server can read it.",
+    );
+  }
   if (consent === false || !siteKey) return null;
   const gated = consent === "gcm" || consent === "banner-gated";
   const waits =
     consent === "required" ||
+    consent === "cookieless-until-consent" ||
     gated ||
     (typeof consent === "string" && consent.startsWith("cookiemunch"));
   return createElement("script", {
@@ -109,6 +122,53 @@ export function Analytics({
 
 /** Analytics under a name that will not collide with an app's own <Analytics>. */
 export const SeolyticizeAnalytics = Analytics;
+
+/** robots.txt as Next's app/robots.ts returns it (MetadataRoute.Robots). */
+export type Robots = {
+  rules:
+    | {
+        userAgent?: string | string[];
+        allow?: string | string[];
+        disallow?: string | string[];
+      }
+    | Array<{
+        userAgent: string | string[];
+        allow?: string | string[];
+        disallow?: string | string[];
+      }>;
+  sitemap?: string | string[];
+  host?: string;
+};
+
+/**
+ * robots.txt for an app that also serves other people's hosts (custom
+ * domains): your own hosts get `rules` and your sitemap; any other host gets a
+ * neutral allow-all with no sitemap, so a custom domain never lists yours.
+ *
+ *   // app/robots.ts
+ *   import { headers } from "next/headers";
+ *   export default async function robots() {
+ *     return seolyticizeRobots({ host: (await headers()).get("host"), ownHosts: ["example.com"], sitemap: "https://example.com/sitemap.xml" });
+ *   }
+ */
+export function seolyticizeRobots(options: {
+  /** The request's Host header; a port is ignored. */
+  host: string | null | undefined;
+  /** Your own hostnames, such as ["example.com", "www.example.com"]. */
+  ownHosts: string[];
+  sitemap?: string | string[];
+  /** Your own hosts' rules; default allow everything. */
+  rules?: Robots["rules"];
+}): Robots {
+  const everything = { userAgent: "*", allow: "/" };
+  const host = (options.host ?? "").split(":")[0]!.trim().toLowerCase();
+  const own = options.ownHosts.some((name) => name.toLowerCase() === host);
+  if (!own) return { rules: everything };
+  return {
+    rules: options.rules ?? everything,
+    ...(options.sitemap ? { sitemap: options.sitemap } : {}),
+  };
+}
 
 /**
  * Serves the IndexNow key file. In Next's App Router, put this in

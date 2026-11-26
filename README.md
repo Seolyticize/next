@@ -22,7 +22,10 @@ notice needs (retention, hosting, sub-processors) at
 https://seolyticize.com/.well-known/processor.json.
 
 `siteKey` is the public key from `get_web_analytics_setup` (the tag's
-`data-site-key`), not the internal `site_…` id in crawl ids.
+`data-site-key`), not the internal `site_…` id in crawl ids. An empty `siteKey`
+renders nothing and warns once, in the dev console and in the build log. A
+prerendered page reads env at build time, so a build that never saw the key
+ships pages with no tag.
 
 **Version.** Every request (the tag, the server collector, the deploy bin) names
 this package and version (`X-Seolyticize-Client: next/<version>`, or `data-client`
@@ -37,6 +40,7 @@ choose, and counts then start only after a grant:
 <Analytics siteKey="…" consent="cookiemunch" />  // follows Cookie Munch's statistics category
 <Analytics siteKey="…" consent="banner-gated" />  // or "gcm": follows Google Consent Mode's analytics_storage
 <Analytics siteKey="…" consent="required" />  // waits for window.seolyticize("consent", true)
+<Analytics siteKey="…" consent="cookieless-until-consent" />  // aggregate pageviews only, until that call
 <Analytics siteKey="…" consent={granted} />   // the page already knows: false renders nothing
 ```
 
@@ -75,13 +79,45 @@ export const { GET } = seolyticizeVerificationRoute({ siteKey: "…" });
 
 A root-level dynamic segment answers `/BingSiteAuth.xml`, `/google….html` and
 `/<key>.txt` (other root paths get a plain 404). Next allows one dynamic segment
-per level, so when the app already has `app/[slug]/`, put the same line in static
-folders named after each file instead: `app/BingSiteAuth.xml/route.ts`,
-`app/google….html/route.ts`, `app/<key>.txt/route.ts`. Google's and Bing's
+per level. When the app already has one at the root (`app/[username]/`), answer
+the files from middleware instead, before the app's routes, with no folder per
+file:
+
+```ts
+// middleware.ts
+import { seolyticizeMiddleware } from "@seolyticize/next/server";
+export const middleware = seolyticizeMiddleware({ siteKey: "…" });
+export const config = {
+  matcher: ["/:file(BingSiteAuth\\.xml|google\\w+\\.html|[\\w-]+\\.txt)"],
+};
+```
+
+It answers only a file Seolyticize issued and resolves `undefined` for every
+other path, so the app still serves its own `robots.txt` and any `.txt` of its
+own. With middleware of your own, keep it as `const verify = seolyticizeMiddleware({ siteKey })` and call it first:
+`const proof = await verify(request); if (proof) return proof;`. Google's and Bing's
 files are kept when `onboard_site` runs (run it again for a site onboarded
 before 2026-11-19). For the meta-tag proofs, use Next's own
 `metadata.verification: { google: "<token>", other: { "msvalidate.01": "<code>" } }`
 with the tokens from `issue_site_verification {method: "meta"}` and `add_bing_site`.
+
+**robots.txt for custom domains.** An app that also serves its users' own
+domains should not list its sitemap on them. `seolyticizeRobots` gives your
+hosts your rules and sitemap, and any other host a neutral allow-all:
+
+```ts
+// app/robots.ts
+import { headers } from "next/headers";
+import { seolyticizeRobots } from "@seolyticize/next";
+
+export default async function robots() {
+  return seolyticizeRobots({
+    host: (await headers()).get("host"),
+    ownHosts: ["example.com", "www.example.com"],
+    sitemap: "https://example.com/sitemap.xml",
+  });
+}
+```
 
 Only the IndexNow key, without a request to Seolyticize:
 
@@ -190,9 +226,17 @@ app.use(
 
 What is sent: the path with only the `utm_*` parameters (change with
 `allowParams`), the referrer's origin, and the visitor's address, user agent
-and country. Seolyticize hashes the address and user agent under a salt that
+and country (`CF-IPCountry`, sent as `c`; Seolyticize never works the country
+out from the address, so behind a proxy that does not set it, pass `country`).
+Seolyticize hashes the address and user agent under a salt that
 is deleted daily and stores neither. Bots are dropped before anything is
-sent; AI assistants are reported, and counted apart from people.
+sent; AI assistants are reported, and counted apart from people. A request
+with `Sec-GPC: 1` sends nothing (`privacySignalsFrom(headers)` reads it for a
+view you build yourself). The address is `addressFrom(headers)`: `CF-Connecting-IP`,
+`X-Real-IP`, then the first `X-Forwarded-For` entry, which a client can write.
+Behind a proxy that appends to a client's `X-Forwarded-For`, pass
+`trustedProxies` (the number of your proxies that append) to `createCollector`,
+`expressCollector` or `addressFrom`.
 
 ## Revenue attribution
 
@@ -222,6 +266,9 @@ import { reportSignup } from "@seolyticize/next/server";
 const visit = await reportSignup(request, { userId: claims.sub });
 ```
 
+`request` is a web `Request`, or `{ url, headers, ip }` from Fastify, Express
+or any Node server (the full URL, the framework's header object, and the
+address it worked out); `seolyticizeCheckoutMetadata` takes the same.
 `reportSignup` reads the visitor's address and user agent from the request and
 the page from its `Referer`, and joins the sign-up to that visitor's visit (or
 credits the page's own `seolyticize("visit")` token, when the page sends it in

@@ -71,3 +71,35 @@ export function seolyticizeVerificationRoute(options: {
     },
   };
 }
+
+/**
+ * The names verification files take at the site root: an IndexNow key file
+ * (8 to 128 letters, digits or dashes, .txt), Google's google….html and
+ * BingSiteAuth.xml. robots.txt, ads.txt and the like are too short to match.
+ */
+export const VERIFICATION_PATH =
+  /^\/(?:[A-Za-z0-9-]{8,128}\.txt|google[A-Za-z0-9]+\.html|BingSiteAuth\.xml)$/;
+
+/**
+ * seolyticizeVerificationRoute as middleware, for an app whose root already
+ * has a dynamic segment (app/[username]): it answers the verification files
+ * before the app's routes, with no folder per file. Resolves undefined for
+ * every other path, and for a file of that shape Seolyticize did not issue,
+ * so the app answers those itself.
+ *
+ *   // middleware.ts
+ *   export const middleware = seolyticizeMiddleware({ siteKey: "…" });
+ *   export const config = { matcher: ["/:file(BingSiteAuth\\.xml|google\\w+\\.html|[\\w-]+\\.txt)"] };
+ *
+ * Inside middleware of your own: `const proof = await verify(request); if (proof) return proof;`.
+ */
+export function seolyticizeMiddleware(
+  options: Parameters<typeof seolyticizeVerificationRoute>[0],
+): (request: Request) => Promise<Response | undefined> {
+  const { GET } = seolyticizeVerificationRoute(options);
+  return async (request) => {
+    if (!VERIFICATION_PATH.test(new URL(request.url).pathname)) return undefined;
+    const answer = await GET(request);
+    return answer.status === 404 ? undefined : answer;
+  };
+}

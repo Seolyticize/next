@@ -43,5 +43,7 @@ export {
   recordStripeEvent,
   reportSignup,
   seolyticizeCheckoutMetadata,
+  cookieMunchConsent,
   type ReportOptions,
+  type ServerConsent,
 } from "./serverAttribution.js";

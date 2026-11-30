@@ -1,6 +1,6 @@
 {
   "name": "@seolyticize/next",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Seolyticize for Next.js, React frameworks and any Node server: the analytics tag, server-side collection, the IndexNow key route, and deploy notification.",
   "type": "module",
   "license": "MIT",
@@ -45,7 +45,7 @@
     "@types/react": "^19.2.0"
   },
   "dependencies": {
-    "@seolyticize/sdk": "^0.5.19"
+    "@seolyticize/sdk": "^0.5.20"
   },
   "repository": {
     "type": "git",
